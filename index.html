@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chart Generator</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <!-- Luxon + adapter for time axes -->
+  <script src="https://cdn.jsdelivr.net/npm/luxon@3.4.4/build/global/luxon.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-luxon@1.3.1/dist/chartjs-adapter-luxon.umd.min.js"></script>
+</head>
+<body>
+
+  <!-- ───── MOBILE NAV ───── -->
+  <nav id="mobileNav">
+    <button class="mobile-tab active" data-target="sidebar">⚙ Controls</button>
+    <button class="mobile-tab" data-target="preview">📊 Preview</button>
+    <button class="mobile-tab" data-target="colorbar">🎨 Colors</button>
+  </nav>
+
+  <!-- ───── LEFT SIDEBAR ───── -->
+  <aside id="sidebar">
+    <div class="app-title-row">
+      <h1 class="app-title">Chart Tool</h1>
+      <button id="themeToggle" class="btn btn-icon" title="Toggle dark/light mode">◑</button>
+    </div>
+
+    <!-- DATA -->
+    <section class="panel" data-panel="data">
+      <h2 class="panel-header" data-toggle="data">Data</h2>
+      <div class="panel-body">
+        <!-- Upload / Google Sheets row -->
+        <div class="file-upload-row">
+          <button id="uploadCSV" class="btn btn-small">📂 Upload CSV</button>
+          <input type="file" id="csvFileInput" accept=".csv,.tsv,.txt" hidden>
+          <span id="fileName" class="hint" style="margin:0;"></span>
+        </div>
+        <div class="field" style="margin-bottom:6px;">
+          <label>Google Sheets URL</label>
+          <div class="sheets-row">
+            <input type="text" id="sheetsURL" placeholder="Paste published Google Sheets URL">
+            <button id="fetchSheets" class="btn btn-small">Fetch</button>
+          </div>
+        </div>
+
+        <!-- Data text area (also a drop target) -->
+        <div id="csvDropZone" class="csv-drop-zone">
+          <textarea id="dataInput" rows="8" placeholder="Paste CSV / tab-separated data here, or drag a .csv file onto this area.&#10;First row = column names."></textarea>
+          <div class="csv-drop-overlay">Drop CSV file here</div>
+        </div>
+        <p class="hint">Paste data, upload a CSV, drag-drop a file, or fetch from Google Sheets.</p>
+
+        <!-- Data warnings -->
+        <div id="dataWarnings" class="data-warnings" style="display:none;">
+          <div class="warnings-header" id="warningsToggle">
+            <span class="warnings-icon">⚠</span>
+            <span class="warnings-title">Data Issues</span>
+            <span class="warnings-count" id="warningsCount">0</span>
+          </div>
+          <ul class="warnings-list" id="warningsList"></ul>
+        </div>
+
+        <!-- Column selectors -->
+        <div class="field-row">
+          <div class="field">
+            <label>X Column</label>
+            <select id="xColumn"></select>
+          </div>
+          <div class="field">
+            <label>Y Columns</label>
+            <select id="yColumns" multiple></select>
+          </div>
+        </div>
+
+        <!-- Row range filter -->
+        <div class="field-row">
+          <div class="field">
+            <label>Start Row</label>
+            <input type="number" id="rowStart" value="1" min="1" step="1">
+          </div>
+          <div class="field">
+            <label>End Row</label>
+            <input type="number" id="rowEnd" value="" min="1" step="1" placeholder="Last">
+          </div>
+        </div>
+        <p class="hint" id="rowRangeHint">Showing all rows</p>
+      </div>
+    </section>
+
+    <!-- CHART -->
+    <section class="panel" data-panel="chart">
+      <h2 class="panel-header" data-toggle="chart">Chart</h2>
+      <div class="panel-body">
+        <div class="field-row">
+          <div class="field">
+            <label>Type</label>
+            <select id="chartType">
+              <option value="scatter">Scatter</option>
+              <option value="line" selected>Line</option>
+              <option value="bar">Bar</option>
+              <option value="pie">Pie</option>
+              <option value="doughnut">Donut</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Y Format</label>
+            <select id="yFormat">
+              <option value="auto">Auto</option>
+              <option value="number">Number</option>
+              <option value="percent">Percent</option>
+              <option value="currency">Currency</option>
+            </select>
+          </div>
+        </div>
+        <div id="chartSuggestion" class="chart-suggestion" style="display:none;">
+          <span class="suggestion-icon">💡</span>
+          <span class="suggestion-text" id="suggestionText"></span>
+          <button class="btn btn-small btn-apply-suggestion" id="applySuggestion">Apply</button>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Width</label><input type="number" id="chartWidth" value="800" min="200" step="10"></div>
+          <div class="field"><label>Height</label><input type="number" id="chartHeight" value="550" min="200" step="10"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Line Width</label><input type="number" id="lineWidth" value="2" min="0" step="1"></div>
+          <div class="field"><label>Dot Size</label><input type="number" id="dotSize" value="5" min="0" step="1"></div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Line Cap</label>
+            <select id="lineCap">
+              <option value="round">Round</option>
+              <option value="butt">Butt</option>
+              <option value="square">Square</option>
+            </select>
+          </div>
+          <div class="field"><label>Bar Corners</label><input type="number" id="barCorners" value="4" min="0" step="1"></div>
+        </div>
+        <div class="field-row" id="donutHoleRow" style="display:none;">
+          <div class="field">
+            <label>Hole Size %</label>
+            <input type="range" id="donutHole" value="50" min="0" max="90" step="5">
+          </div>
+          <div class="field" style="flex:0 0 48px;">
+            <label>&nbsp;</label>
+            <span id="donutHoleValue" class="range-value">50%</span>
+          </div>
+        </div>
+        <div class="field-row checkboxes">
+          <label><input type="checkbox" id="timeXAxis"> Time X-axis</label>
+          <label><input type="checkbox" id="hideLegend"> Hide legend</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- X-AXIS -->
+    <section class="panel" data-panel="xaxis">
+      <h2 class="panel-header" data-toggle="xaxis">X-Axis</h2>
+      <div class="panel-body">
+        <div class="field">
+          <label>Label Every Nth</label>
+          <select id="labelEveryNth">
+            <option value="1">1 (all)</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="10">10</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>X-Axis Label</label>
+          <input type="text" id="xAxisLabel" placeholder="Optional">
+        </div>
+        <div class="field">
+          <label>Y-Axis Label</label>
+          <input type="text" id="yAxisLabel" placeholder="Optional">
+        </div>
+      </div>
+    </section>
+
+    <!-- TITLES -->
+    <section class="panel" data-panel="titles">
+      <h2 class="panel-header" data-toggle="titles">Titles</h2>
+      <div class="panel-body">
+        <div class="field"><label>Title</label><input type="text" id="chartTitle" placeholder="Chart title"></div>
+        <div class="field"><label>Subtitle</label><input type="text" id="chartSubtitle" placeholder="Subtitle / units"></div>
+        <div class="field"><label>Source</label><input type="text" id="chartSource" placeholder="Source attribution"></div>
+      </div>
+    </section>
+
+    <!-- EXPORT -->
+    <section class="panel" data-panel="export">
+      <h2 class="panel-header" data-toggle="export">Export</h2>
+      <div class="panel-body">
+        <div class="export-buttons">
+          <button id="exportSVG" class="btn">SVG</button>
+          <button id="exportPNG" class="btn btn-primary">PNG</button>
+        </div>
+        <p class="hint">PNG saves config as metadata — drag it back to reload.</p>
+
+        <div class="drop-zone" id="dropZone">
+          <span>Drop a previously exported PNG here to restore</span>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- ───── RIGHT: COLORS SIDEBAR ───── -->
+  <aside id="colorbar">
+    <section class="color-section">
+      <h3>Background</h3>
+      <div class="theme-color-row">
+        <input type="color" id="colorSeriesBg" value="#E8EDEB">
+        <input type="text" class="theme-hex" id="hexSeriesBg" value="#E8EDEB" maxlength="7" spellcheck="false">
+        <label>Background</label>
+      </div>
+      <div class="theme-color-row">
+        <input type="color" id="colorSeriesText" value="#021F15">
+        <input type="text" class="theme-hex" id="hexSeriesText" value="#021F15" maxlength="7" spellcheck="false">
+        <label>Text</label>
+      </div>
+    </section>
+    <section class="color-section">
+      <h3>Grid</h3>
+      <div class="theme-color-row">
+        <input type="color" id="colorGrid" value="#CED9D5">
+        <input type="text" class="theme-hex" id="hexGrid" value="#CED9D5" maxlength="7" spellcheck="false">
+        <label>Grid</label>
+      </div>
+      <div class="theme-color-row">
+        <input type="color" id="colorAxis" value="#021F15">
+        <input type="text" class="theme-hex" id="hexAxis" value="#021F15" maxlength="7" spellcheck="false">
+        <label>Axis</label>
+      </div>
+    </section>
+    <section class="color-section">
+      <h3>Data</h3>
+      <div class="palette-row" data-idx="0"><input type="color" class="palette-color" data-idx="0" value="#3EA780"><input type="text" class="palette-hex" data-idx="0" value="#3EA780" maxlength="7" spellcheck="false"><label>Color 1</label><button class="btn-reset" data-idx="0" title="Reset" style="display:none;">↺</button></div>
+      <div class="palette-row" data-idx="1"><input type="color" class="palette-color" data-idx="1" value="#1B3C8D"><input type="text" class="palette-hex" data-idx="1" value="#1B3C8D" maxlength="7" spellcheck="false"><label>Color 2</label><button class="btn-reset" data-idx="1" title="Reset" style="display:none;">↺</button></div>
+      <div class="palette-row" data-idx="2"><input type="color" class="palette-color" data-idx="2" value="#7857CA"><input type="text" class="palette-hex" data-idx="2" value="#7857CA" maxlength="7" spellcheck="false"><label>Color 3</label><button class="btn-reset" data-idx="2" title="Reset" style="display:none;">↺</button></div>
+      <div class="palette-row" data-idx="3"><input type="color" class="palette-color" data-idx="3" value="#D77B35"><input type="text" class="palette-hex" data-idx="3" value="#D77B35" maxlength="7" spellcheck="false"><label>Color 4</label><button class="btn-reset" data-idx="3" title="Reset" style="display:none;">↺</button></div>
+      <div class="palette-row" data-idx="4"><input type="color" class="palette-color" data-idx="4" value="#B3E1C3"><input type="text" class="palette-hex" data-idx="4" value="#B3E1C3" maxlength="7" spellcheck="false"><label>Color 5</label><button class="btn-reset" data-idx="4" title="Reset" style="display:none;">↺</button></div>
+      <div class="palette-row" data-idx="5"><input type="color" class="palette-color" data-idx="5" value="#93B3DA"><input type="text" class="palette-hex" data-idx="5" value="#93B3DA" maxlength="7" spellcheck="false"><label>Color 6</label><button class="btn-reset" data-idx="5" title="Reset" style="display:none;">↺</button></div>
+      <div class="palette-row" data-idx="6"><input type="color" class="palette-color" data-idx="6" value="#B09EDE"><input type="text" class="palette-hex" data-idx="6" value="#B09EDE" maxlength="7" spellcheck="false"><label>Color 7</label><button class="btn-reset" data-idx="6" title="Reset" style="display:none;">↺</button></div>
+      <div class="palette-row" data-idx="7"><input type="color" class="palette-color" data-idx="7" value="#DFB881"><input type="text" class="palette-hex" data-idx="7" value="#DFB881" maxlength="7" spellcheck="false"><label>Color 8</label><button class="btn-reset" data-idx="7" title="Reset" style="display:none;">↺</button></div>
+      <p class="hint" style="margin-top:8px;">Colors loop for 9+ series. Click hex to edit, ↺ to reset.</p>
+    </section>
+  </aside>
+
+  <!-- ───── MAIN CANVAS ───── -->
+  <main id="preview">
+    <div id="zoomControls">
+      <button id="zoomOut" class="btn btn-icon" title="Zoom out">−</button>
+      <span id="zoomLevel">100%</span>
+      <button id="zoomIn" class="btn btn-icon" title="Zoom in">+</button>
+      <button id="zoomFit" class="btn btn-icon" title="Fit to view">⊞</button>
+    </div>
+    <div id="chartContainer">
+      <canvas id="chartCanvas"></canvas>
+      <div id="chartError" class="chart-error" style="display:none;">
+        <span class="chart-error-icon">⚠</span>
+        <p class="chart-error-msg" id="chartErrorMsg">Cannot render chart</p>
+      </div>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
